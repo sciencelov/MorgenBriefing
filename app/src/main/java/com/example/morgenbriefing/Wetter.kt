@@ -1,5 +1,13 @@
 package com.example.morgenbriefing
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AcUnit
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Grain
+import androidx.compose.material.icons.filled.Thunderstorm
+import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.ui.graphics.vector.ImageVector
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -14,9 +22,10 @@ data class Wetter(
     val code: Int
 )
 
-// Beispielwerte (Karlsruhe), ändere sie auf deinen Ort
+// Location settings (Karlsruhe) - Adjust latitude & longitude for your location
 const val LAT = 49.0069
 const val LON = 8.4037
+const val ORTSNAME = "Karlsruhe"
 
 suspend fun ladeWetter(): Wetter = withContext(Dispatchers.IO) {
     val url = URL(
@@ -58,4 +67,15 @@ fun wetterText(code: Int): String = when (code) {
     85, 86 -> "Schneeschauer"
     95, 96, 99 -> "Gewitter"
     else -> "Unbekannt"
+}
+
+fun wetterIcon(code: Int): ImageVector = when (code) {
+    0, 1 -> Icons.Default.WbSunny
+    2, 3 -> Icons.Default.Cloud
+    45, 48 -> Icons.Default.Cloud
+    51, 53, 55, 56, 57 -> Icons.Default.Grain
+    61, 63, 65, 66, 67, 80, 81, 82 -> Icons.Default.WaterDrop
+    71, 73, 75, 77, 85, 86 -> Icons.Default.AcUnit
+    95, 96, 99 -> Icons.Default.Thunderstorm
+    else -> Icons.Default.Cloud
 }
