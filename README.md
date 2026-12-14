@@ -40,7 +40,7 @@ flowchart TD
         TGVM[TagebuchViewModel]
     end
     
-    ViewModels -->|Exposes State| UI[Dashboard.kt Compose UI]
+    ViewModels -->|Exposes State| UI[ui/DashboardScreen.kt Compose UI]
     
     subgraph Data Layer [Data Layer & Persistence]
         JSON[Atomic JSON Files]
@@ -60,18 +60,21 @@ flowchart TD
 ```
 
 ### Architectural Highlights:
-1. **Unidirectional Data Flow (UDF)**: ViewModels hold state (`mutableStateOf`) and expose read-only state. UI elements dispatch user events to ViewModels.
-2. **Atomic JSON Persistence**: Stores module states in internal JSON files (`einkauf.json`, `tabletten.json`, `email.json`, `verkehr.json`, `tagebuch.json`) using `kotlinx.coroutines.sync.Mutex` and atomic `.tmp` file renames for thread safety.
-3. **Hardware Alarm Receiver**: `TablettenViewModel` interfaces directly with Android's system `AlarmManager` and `NotificationManager` to ensure medication notifications sound even when the device is idle or sleeping.
+1. **Unidirectional Data Flow (UDF)**: ViewModels hold observable UI state; Compose surfaces it and sends user actions back to the corresponding ViewModel.
+2. **JSON Persistence**: `AtomicJsonStore` serializes writes with a coroutine `Mutex`, writes through a `.tmp` file, and can back up corrupted list files before returning a default value.
+3. **Alarm Notifications**: `TablettenAlarmPlaner` uses `AlarmManager.setExactAndAllowWhileIdle` when exact-alarm access is allowed. Sound is delivered through Android's notification channel and remains subject to device and channel settings.
 
 ---
 
 ## 📂 Detailed Codebase Structure & File Documentation
 
+For the complete, current file-by-file guide—including data flows, persistence formats, permissions, alarms, IMAP/MIME processing, and tests—see [CODEBASE.md](CODEBASE.md).
+
 ```
 app/src/main/java/com/example/morgenbriefing/
 ├── MainActivity.kt               # Main Activity host, permission launchers & lifecycle
-├── Dashboard.kt                  # Compose Grid UI, Tile cards & Detail overlay views
+├── DashboardViewModel.kt         # Persists the open tile in SavedStateHandle
+├── ui/DashboardScreen.kt         # Compose grid, tile navigation & detail dispatch
 ├── BriefingViewModel.kt          # Asynchronous Weather & Calendar orchestrator
 ├── EinkaufViewModel.kt           # Shopping list store & JSON persistence
 ├── EmailViewModel.kt             # Email inbox digest store
@@ -80,7 +83,7 @@ app/src/main/java/com/example/morgenbriefing/
 ├── TablettenAlarmNeuplanenReceiver.kt # Restores medication alarms after system changes
 ├── TablettenViewModel.kt         # Medication state manager & AlarmManager scheduler
 ├── TagebuchViewModel.kt          # Diary journal state store & mood tracker
-├── VerkehrViewModel.kt           # Route traffic manager & status updates
+├── VerkehrViewModel.kt           # Local route persistence; no in-app traffic estimates
 ├── Wetter.kt                     # Open-Meteo REST client, condition code & icon mappers
 └── ui/theme/
     ├── Color.kt                  # Custom Material 3 color palette (Paper, Ink, Indigo, etc.)
@@ -98,7 +101,7 @@ scripts/
 - Manages runtime permission requests for `READ_CALENDAR` and `POST_NOTIFICATIONS` (Android 13+).
 - Triggers data refresh inside `onResume()`.
 
-#### `Dashboard.kt`
+#### `ui/DashboardScreen.kt`
 - Implements the main dashboard grid containing `Kachel` tiles (`EMAIL`, `TERMINE`, `WETTER`, `VERKEHR`, `EINKAUF`, `TABLETTEN`, `TAGEBUCH`).
 - Uses `AnimatedContent` for smooth transitions between the overview grid and expanded full-screen details.
 - Wraps the layout in `PullToRefreshBox` for pull-down content updates.
@@ -114,7 +117,7 @@ scripts/
 - `TablettenAlarmNeuplanenReceiver`: Restores active reminders after reboot, time changes, or exact-alarm permission changes.
 
 #### Persistence ViewModels (`EinkaufViewModel`, `EmailViewModel`, `VerkehrViewModel`, `TagebuchViewModel`)
-- Implement thread-safe JSON read/write logic using `Mutex.withLock` to write content to temporary `.tmp` files before renaming to target JSON files, guaranteeing zero file corruption.
+- Persist module lists through `AtomicJsonStore`, which serializes writes with a `Mutex`, writes via a temporary file, and can back up corrupted list data. See [CODEBASE.md](CODEBASE.md) for the formats and per-module behavior.
 
 ---
 
@@ -135,7 +138,7 @@ To receive a daily morning email with your weather and calendar schedule:
 ### Prerequisites
 - **Android Studio**: Ladybug (2024.2) or newer
 - **JDK**: 17+
-- **Android SDK**: Compile SDK 37, Min SDK 24 (Android 7.0+)
+- **Android SDK**: Compile SDK 37, Min SDK 26 (Android 8.0+)
 
 ### Building & Running
 ```bash
