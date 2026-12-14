@@ -232,7 +232,7 @@ class ImapClient(
 
     internal companion object {
         private val existsRegex = Regex("""^\*\s+(\d+)\s+EXISTS\b""", RegexOption.IGNORE_CASE)
-        private val literalSuffixRegex = Regex("""\{(\d+)}$""")
+        private val literalSuffixRegex = Regex("""[{](\d+)[}]$""")
         private val fetchStartRegex = Regex("""^\*\s+\d+\s+FETCH\s+\((.*)$""", RegexOption.IGNORE_CASE)
         private val uidRegex = Regex("""\bUID\s+(\d+)\b""", RegexOption.IGNORE_CASE)
         private val flagsRegex = Regex("""\bFLAGS\s+\(([^)]*)\)""", RegexOption.IGNORE_CASE)

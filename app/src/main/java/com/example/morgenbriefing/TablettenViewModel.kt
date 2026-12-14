@@ -1,21 +1,20 @@
 package com.example.morgenbriefing
 
-import android.app.AlarmManager
 import android.app.Application
-import android.app.PendingIntent
-import android.content.Context
-import android.content.Intent
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.core.content.ContextCompat
 import com.example.morgenbriefing.data.storage.AtomicJsonStore
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.File
-import java.util.Calendar
 import java.util.Locale
 
 enum class TablettenStatus { AKTIV, EINGENOMMEN, INAKTIV }
@@ -34,6 +33,7 @@ data class Tablette(
 }
 
 class TablettenViewModel(app: Application) : AndroidViewModel(app) {
+    private val appContext = app.applicationContext
     private val store = AtomicJsonStore(
         file = File(app.filesDir, "tabletten.json"),
         backupCorruptFile = true,
@@ -64,8 +64,38 @@ class TablettenViewModel(app: Application) : AndroidViewModel(app) {
     var tabletten by mutableStateOf(store.loadList())
         private set
 
+    var exakteAlarmeErlaubt by mutableStateOf(false)
+        private set
+
+    var benachrichtigungenErlaubt by mutableStateOf(false)
+        private set
+
+    var klingeltonUri by mutableStateOf(TablettenAlarmPlaner.gespeicherterKlingelton(appContext))
+        private set
+
     init {
+        berechtigungenAktualisieren()
         tabletten.forEach { alarmPlanen(it) }
+    }
+
+    fun berechtigungenAktualisieren() {
+        exakteAlarmeErlaubt = TablettenAlarmPlaner.exakteAlarmeErlaubt(appContext)
+        benachrichtigungenErlaubt =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(
+                    appContext,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun alleAlarmeNeuPlanen() {
+        berechtigungenAktualisieren()
+        tabletten.forEach { alarmPlanen(it) }
+    }
+
+    fun klingeltonSpeichern(uri: Uri?) {
+        TablettenAlarmPlaner.klingeltonSpeichern(appContext, uri)
+        klingeltonUri = uri
     }
 
     private fun speichern(neu: List<Tablette>) {
@@ -126,71 +156,14 @@ class TablettenViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun alarmPlanen(t: Tablette) {
-        val ctx = getApplication<Application>()
-        val alarmManager = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val intent = Intent(ctx, TablettenAlarmReceiver::class.java).apply {
-            putExtra("TABLETTE_NAME", t.name)
-            putExtra("TABLETTE_ID", t.id)
-        }
-        val pendingIntent = PendingIntent.getBroadcast(
-            ctx,
-            t.id.toInt(),
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
         if (!t.erinnerungAktiv || t.status != TablettenStatus.AKTIV) {
-            alarmManager.cancel(pendingIntent)
+            TablettenAlarmPlaner.loeschen(appContext, t.id)
             return
         }
-
-        val jetzt = Calendar.getInstance()
-        val ziel = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, t.stunde)
-            set(Calendar.MINUTE, t.minute)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-            if (before(jetzt)) {
-                add(Calendar.DAY_OF_YEAR, 1)
-            }
-        }
-
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                alarmManager.setExactAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
-                    ziel.timeInMillis,
-                    pendingIntent
-                )
-            } else {
-                alarmManager.setExact(
-                    AlarmManager.RTC_WAKEUP,
-                    ziel.timeInMillis,
-                    pendingIntent
-                )
-            }
-        } catch (_: SecurityException) {
-            alarmManager.setAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                ziel.timeInMillis,
-                pendingIntent
-            )
-        }
+        TablettenAlarmPlaner.planen(appContext, t.id, t.name, t.stunde, t.minute)
     }
 
     private fun alarmLoeschen(id: Long) {
-        val ctx = getApplication<Application>()
-        val alarmManager = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val intent = Intent(ctx, TablettenAlarmReceiver::class.java)
-        val pendingIntent = PendingIntent.getBroadcast(
-            ctx,
-            id.toInt(),
-            intent,
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-        )
-        if (pendingIntent != null) {
-            alarmManager.cancel(pendingIntent)
-            pendingIntent.cancel()
-        }
+        TablettenAlarmPlaner.loeschen(appContext, id)
     }
 }

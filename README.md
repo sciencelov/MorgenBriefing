@@ -14,9 +14,9 @@
 
 - ☀️ **Live Weather Forecast**: Fetches real-time weather metrics—current temperature, daily high/low, condition descriptions, and precipitation risk—via the lightweight [Open-Meteo REST API](https://open-meteo.com/). Includes condition-to-icon mapping (`WbSunny`, `Cloud`, `WaterDrop`, `AcUnit`, `Thunderstorm`).
 - 📅 **Native Calendar Integration**: Reads today's agenda directly from the device using Android's native `CalendarContract.Instances` ContentProvider. Supports timed appointments, all-day events, and location tags.
-- 💊 **Medication Tracker & Exact Alarms**: Schedules daily medication alarms via `AlarmManager.setExactAndAllowWhileIdle()` and posts high-priority notifications with sound and custom vibration patterns through `TablettenAlarmReceiver`.
+- 💊 **Medication Tracker & Audible Reminders**: Schedules daily exact alarms, lets users choose an alarm tone from the device, and restores reminders after reboot or time changes. Android's exact-alarm and notification permissions are surfaced in the UI.
 - 🛒 **Smart Shopping List (`EinkaufViewModel`)**: Interactive shopping checklist supporting active, completed, and inactive items with atomic JSON file storage.
-- 🚗 **Commute & Traffic Routes (`VerkehrViewModel`)**: Manages custom daily routes with status indicators (*"Freie Fahrt 🟢"*, *"Leichter Stau 🟡"*, *"Stau 🔴"*).
+- 🚗 **Commute Routes (`VerkehrViewModel`)**: Saves regular routes locally and opens them in Google Maps for optional navigation and live traffic.
 - ✉️ **Email Digest Inbox (`EmailViewModel`)**: Manages important email summaries and unread flags.
 - 📓 **Daily Journal (`TagebuchViewModel`)**: Daily diary recording mood indicators (*"😊 Gut"*, *"😐 Ok"*, *"😔 Schlecht"*) and notes.
 - 🔄 **Pull-To-Refresh & Animations**: Built-in `PullToRefreshBox` gesture support and fluid tile expand/collapse state transitions (`AnimatedContent`, `animateFloatAsState`, `animateDpAsState`).
@@ -77,6 +77,7 @@ app/src/main/java/com/example/morgenbriefing/
 ├── EmailViewModel.kt             # Email inbox digest store
 ├── Kalender.kt                   # Calendar ContentResolver query & UTC timezone parser
 ├── TablettenAlarmReceiver.kt     # BroadcastReceiver for medication alarm notifications
+├── TablettenAlarmNeuplanenReceiver.kt # Restores medication alarms after system changes
 ├── TablettenViewModel.kt         # Medication state manager & AlarmManager scheduler
 ├── TagebuchViewModel.kt          # Diary journal state store & mood tracker
 ├── VerkehrViewModel.kt           # Route traffic manager & status updates
@@ -106,9 +107,11 @@ scripts/
 - `Wetter.kt`: Connects to Open-Meteo API using `HttpURLConnection` on `Dispatchers.IO`. Converts weather codes into German text (`wetterText`) and Compose vector icons (`wetterIcon`).
 - `Kalender.kt`: Queries `CalendarContract.Instances` for today's events, returning a sorted list of `Termin` objects with support for all-day UTC events.
 
-#### `TablettenViewModel.kt` & `TablettenAlarmReceiver.kt`
-- `TablettenViewModel`: Calculates exact alarm times in milliseconds for scheduled medications and registers them using `AlarmManager.setExactAndAllowWhileIdle()`.
-- `TablettenAlarmReceiver`: Intercepts system alarm intents, constructs an Android `NotificationChannel` with sound (`AudioAttributes.USAGE_ALARM`) and vibration, and fires high-priority notifications.
+#### `TablettenViewModel.kt`, `TablettenAlarmPlaner.kt` & alarm receivers
+- `TablettenViewModel`: Maintains medication schedules and refreshes Android alarm/notification permission state.
+- `TablettenAlarmPlaner`: Schedules exact wake-up alarms and persists the selected device alarm tone.
+- `TablettenAlarmReceiver`: Posts an audible alarm notification and schedules the next daily reminder.
+- `TablettenAlarmNeuplanenReceiver`: Restores active reminders after reboot, time changes, or exact-alarm permission changes.
 
 #### Persistence ViewModels (`EinkaufViewModel`, `EmailViewModel`, `VerkehrViewModel`, `TagebuchViewModel`)
 - Implement thread-safe JSON read/write logic using `Mutex.withLock` to write content to temporary `.tmp` files before renaming to target JSON files, guaranteeing zero file corruption.

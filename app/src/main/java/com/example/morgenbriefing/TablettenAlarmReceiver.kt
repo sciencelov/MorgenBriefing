@@ -9,43 +9,52 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
-import android.media.RingtoneManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 
 class TablettenAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val name = intent.getStringExtra("TABLETTE_NAME") ?: "Tablette"
-        val id = intent.getLongExtra("TABLETTE_ID", 0L)
+        TablettenAlarmPlaner.alleGespeichertenPlanen(context)
 
+        val name = intent.getStringExtra(EXTRA_NAME)
+            ?: intent.getStringExtra(LEGACY_NAME_EXTRA)
+            ?: "Tablette"
+        val id = intent.getLongExtra(
+            EXTRA_ID,
+            intent.getLongExtra(LEGACY_ID_EXTRA, 0L)
+        )
         val notificationManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-
-        val alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val ringtone = TablettenAlarmPlaner.alarmKlingelton(context)
+        val channelId = channelIdFor(ringtone?.toString() ?: "silent")
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val audioAttributes = AudioAttributes.Builder()
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .setUsage(AudioAttributes.USAGE_ALARM)
-                .build()
-
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Tabletten-Erinnerungen",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Lautstarke Benachrichtigungen mit Alarmton für die Tabletteneinnahme"
-                setSound(alarmUri, audioAttributes)
-                enableVibration(true)
-                vibrationPattern = longArrayOf(0, 500, 200, 500)
+            if (notificationManager.getNotificationChannel(channelId) == null) {
+                val audioAttributes = AudioAttributes.Builder()
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .build()
+                val channel = NotificationChannel(
+                    channelId,
+                    "Tabletten-Erinnerung",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Hörbarer Alarm zur Tabletteneinnahme"
+                    setSound(ringtone, audioAttributes)
+                    enableVibration(true)
+                    vibrationPattern = longArrayOf(0, 500, 200, 500)
+                }
+                notificationManager.createNotificationChannel(channel)
             }
-            notificationManager.createNotificationChannel(channel)
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
         ) {
             return
         }
@@ -59,14 +68,11 @@ class TablettenAlarmReceiver : BroadcastReceiver() {
             launchIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("Tabletten-Erinnerung 💊")
             .setContentText("Zeit für die Einnahme: $name")
-            .setSound(alarmUri)
-            .setVibrate(longArrayOf(0, 500, 200, 500))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
@@ -76,6 +82,16 @@ class TablettenAlarmReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        const val CHANNEL_ID = "tabletten_erinnerung_channel"
+        const val EXTRA_NAME = "tablette_name"
+        const val EXTRA_ID = "tablette_id"
+        const val EXTRA_HOUR = "tablette_hour"
+        const val EXTRA_MINUTE = "tablette_minute"
+
+        private const val LEGACY_NAME_EXTRA = "TABLETTE_NAME"
+        private const val LEGACY_ID_EXTRA = "TABLETTE_ID"
+        private const val CHANNEL_ID_PREFIX = "tabletten_erinnerung_alarm_"
+
+        private fun channelIdFor(ringtoneUri: String): String =
+            "$CHANNEL_ID_PREFIX${Integer.toHexString(ringtoneUri.hashCode())}"
     }
 }

@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         vm.laden()
+        tabletten.alleAlarmeNeuPlanen()
         if (email.hatImapKonto && email.letzteAktualisierung == null) {
             email.aktualisieren()
         }

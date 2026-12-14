@@ -1,5 +1,12 @@
 package com.example.morgenbriefing.ui.details
 
+import android.app.Activity
+import android.content.Intent
+import android.media.RingtoneManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,12 +22,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.IntentCompat
 import com.example.morgenbriefing.Tablette
 import com.example.morgenbriefing.TablettenStatus
 import com.example.morgenbriefing.TablettenViewModel
@@ -159,6 +168,7 @@ private fun TablettenAbschnitt(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TablettenDetail(tabletten: TablettenViewModel, onZurueck: () -> Unit) {
+    val context = LocalContext.current
     val liste = tabletten.tabletten
     val faellig = liste.filter { it.status == TablettenStatus.AKTIV }
     val eingenommen = liste.filter { it.status == TablettenStatus.EINGENOMMEN }
@@ -170,6 +180,29 @@ fun TablettenDetail(tabletten: TablettenViewModel, onZurueck: () -> Unit) {
     var minute by rememberSaveable { mutableIntStateOf(0) }
     var showTimePicker by rememberSaveable { mutableStateOf(false) }
     var editingTargetId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val ringtonePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val uri = result.data?.let {
+                IntentCompat.getParcelableExtra(
+                    it,
+                    RingtoneManager.EXTRA_RINGTONE_PICKED_URI,
+                    Uri::class.java
+                )
+            }
+            tabletten.klingeltonSpeichern(uri)
+        }
+    }
+
+    val defaultRingtone = RingtoneManager.getActualDefaultRingtoneUri(
+        context,
+        RingtoneManager.TYPE_ALARM
+    ) ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+    val activeRingtone = tabletten.klingeltonUri ?: defaultRingtone
+    val ringtoneName = activeRingtone?.let {
+        RingtoneManager.getRingtone(context, it)?.getTitle(context)
+    } ?: "System-Alarmton"
 
     fun hinzu() {
         tabletten.hinzufuegen(eingabe, stunde, minute, notizEingabe)
@@ -243,6 +276,48 @@ fun TablettenDetail(tabletten: TablettenViewModel, onZurueck: () -> Unit) {
             )
         }
     ) {
+        if (!tabletten.exakteAlarmeErlaubt || !tabletten.benachrichtigungenErlaubt) {
+            Card(
+                Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Damit die Erinnerung klingelt, müssen die Android-Berechtigungen aktiv sein.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    if (!tabletten.exakteAlarmeErlaubt) {
+                        Button(
+                            onClick = {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                        Uri.parse("package:${context.packageName}")
+                                    )
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Exakte Alarme erlauben")
+                        }
+                    }
+                    if (!tabletten.benachrichtigungenErlaubt) {
+                        Button(
+                            onClick = {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Benachrichtigungen erlauben")
+                        }
+                    }
+                }
+            }
+        }
+
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
@@ -269,6 +344,22 @@ fun TablettenDetail(tabletten: TablettenViewModel, onZurueck: () -> Unit) {
                 keyboardActions = KeyboardActions(onDone = { hinzu() }),
                 modifier = Modifier.fillMaxWidth()
             )
+            OutlinedButton(
+                onClick = {
+                    val pickerIntent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Alarmton wählen")
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, defaultRingtone)
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, activeRingtone)
+                    }
+                    ringtonePicker.launch(pickerIntent)
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("🔔 Alarmton: $ringtoneName")
+            }
         }
 
         if (liste.isEmpty()) {

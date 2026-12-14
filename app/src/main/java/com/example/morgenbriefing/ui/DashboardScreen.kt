@@ -52,10 +52,6 @@ fun DashboardScreen(
     val offenName by dashboardVm.offeneKachelName.collectAsState()
     val offen = offenName?.let { runCatching { Kachel.valueOf(it) }.getOrNull() }
 
-    LaunchedEffect(vm.wetter) {
-        verkehr.bewertungenMitWetterAktualisieren(vm.wetter)
-    }
-
     BackHandler(enabled = offen != null) { dashboardVm.schliessen() }
 
     AnimatedContent(
@@ -185,7 +181,7 @@ private fun Detail(
 ) {
     when (kachel) {
         Kachel.EMAIL -> EmailDetail(email, onZurueck)
-        Kachel.VERKEHR -> VerkehrDetail(verkehr, vm, onZurueck)
+        Kachel.VERKEHR -> VerkehrDetail(verkehr, onZurueck)
         Kachel.TABLETTEN -> TablettenDetail(tabletten, onZurueck)
         Kachel.TAGEBUCH -> TagebuchDetail(tagebuch, onZurueck)
         Kachel.EINKAUF -> EinkaufDetail(einkauf, onZurueck)
