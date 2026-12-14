@@ -6,92 +6,146 @@
 [![Material 3](https://img.shields.io/badge/Design-Material%203-757575?style=for-the-badge&logo=materialdesign&logoColor=white)](https://m3.material.io/)
 [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
 
-**MorgenBriefing** is an open-source Android application designed to deliver an instant, elegant daily summary every morning. Built with 100% **Jetpack Compose** and **Material 3**, it consolidates live weather forecasts and your personal daily schedule into a clean, intuitive dashboard.
+**MorgenBriefing** is a comprehensive, open-source Android daily dashboard application built with 100% **Jetpack Compose** and **Material 3**. It consolidates live weather forecasts, daily calendar agenda, medication reminders with exact hardware alarms, shopping lists, traffic routes, personal journaling, and email digests into an intuitive, animated tile grid interface.
 
 ---
 
-## ✨ Features
+## ✨ Features Overview
 
-- ☀️ **Live Weather Forecast**: Fetches real-time weather metrics—current temperature, daily high/low, condition codes, and precipitation risk—via the lightweight [Open-Meteo REST API](https://open-meteo.com/).
-- 📅 **Native Calendar Integration**: Reads today's agenda directly from the device using Android's native `CalendarContract.Instances` ContentProvider. Supports all-day events, timed schedules, and locations.
-- 🔒 **Privacy First & Permission Aware**: Gracefully requests `READ_CALENDAR` runtime permissions on demand with informative UI fallbacks when permission is denied.
-- ⚡ **Asynchronous & Reactive**: Powered by **Kotlin Coroutines** (`Dispatchers.IO`) and Jetpack Compose state management (`mutableStateOf`, `LaunchedEffect`) for smooth, non-blocking UI updates.
-- 🎨 **Modern Material 3 Design**: Features elevated cards, rounded surfaces, clean typography, and full dark/light theme support.
+- ☀️ **Live Weather Forecast**: Fetches real-time weather metrics—current temperature, daily high/low, condition descriptions, and precipitation risk—via the lightweight [Open-Meteo REST API](https://open-meteo.com/). Includes condition-to-icon mapping (`WbSunny`, `Cloud`, `WaterDrop`, `AcUnit`, `Thunderstorm`).
+- 📅 **Native Calendar Integration**: Reads today's agenda directly from the device using Android's native `CalendarContract.Instances` ContentProvider. Supports timed appointments, all-day events, and location tags.
+- 💊 **Medication Tracker & Exact Alarms**: Schedules daily medication alarms via `AlarmManager.setExactAndAllowWhileIdle()` and posts high-priority notifications with sound and custom vibration patterns through `TablettenAlarmReceiver`.
+- 🛒 **Smart Shopping List (`EinkaufViewModel`)**: Interactive shopping checklist supporting active, completed, and inactive items with atomic JSON file storage.
+- 🚗 **Commute & Traffic Routes (`VerkehrViewModel`)**: Manages custom daily routes with status indicators (*"Freie Fahrt 🟢"*, *"Leichter Stau 🟡"*, *"Stau 🔴"*).
+- ✉️ **Email Digest Inbox (`EmailViewModel`)**: Manages important email summaries and unread flags.
+- 📓 **Daily Journal (`TagebuchViewModel`)**: Daily diary recording mood indicators (*"😊 Gut"*, *"😐 Ok"*, *"😔 Schlecht"*) and notes.
+- 🔄 **Pull-To-Refresh & Animations**: Built-in `PullToRefreshBox` gesture support and fluid tile expand/collapse state transitions (`AnimatedContent`, `animateFloatAsState`, `animateDpAsState`).
+- 📧 **Google Apps Script Email Automation**: Includes a standalone Apps Script (`scripts/MorgenBriefingScript.gs`) that delivers an automated HTML briefing email to your Gmail every morning at 7:00 AM.
 
 ---
 
-## 🏗️ Architecture & Tech Stack
+## 🏗️ Application Architecture
 
-The application follows Google's recommended modern Android development practices:
-
-- **Language**: [Kotlin](https://kotlinlang.org/) 2.0+
-- **UI Framework**: [Jetpack Compose](https://developer.android.com/jetpack/compose) with [Material 3](https://m3.material.io/)
-- **Asynchronous Execution**: [Kotlin Coroutines](https://kotlinlang.org/docs/coroutines-overview.html) (`withContext(Dispatchers.IO)`)
-- **System Services**: Android `CalendarContract` ContentResolver API
-- **Networking**: HTTPURLConnection & JSON parsing for Open-Meteo API queries
-- **Build System**: Gradle Version Catalog (`libs.versions.toml`) with Kotlin DSL
+The project adheres to Google's **Modern Android Architecture (MVVM)** guidelines:
 
 ```mermaid
 flowchart TD
-    UI[MainActivity / Briefing Composable] -->|Launches Effects| State[Compose State Management]
-    State -->|Dispatchers.IO| WeatherEngine[Wetter.kt - Open-Meteo REST API]
-    State -->|Dispatchers.IO| CalendarEngine[Kalender.kt - Calendar Provider]
-    WeatherEngine -->|Data Models| UI
-    CalendarEngine -->|Data Models| UI
+    Activity[MainActivity.kt] -->|Owns ViewModels| ViewModels
+    subgraph ViewModels [ViewModels Layer]
+        BVM[BriefingViewModel]
+        EVM[EinkaufViewModel]
+        TVM[TablettenViewModel]
+        EMVM[EmailViewModel]
+        VVM[VerkehrViewModel]
+        TGVM[TagebuchViewModel]
+    end
+    
+    ViewModels -->|Exposes State| UI[Dashboard.kt Compose UI]
+    
+    subgraph Data Layer [Data Layer & Persistence]
+        JSON[Atomic JSON Files]
+        CP[Android Calendar Provider]
+        API[Open-Meteo REST API]
+        AM[AlarmManager & BroadcastReceiver]
+    end
+    
+    BVM --> API
+    BVM --> CP
+    EVM --> JSON
+    TVM --> JSON
+    TVM --> AM
+    EMVM --> JSON
+    VVM --> JSON
+    TGVM --> JSON
 ```
+
+### Architectural Highlights:
+1. **Unidirectional Data Flow (UDF)**: ViewModels hold state (`mutableStateOf`) and expose read-only state. UI elements dispatch user events to ViewModels.
+2. **Atomic JSON Persistence**: Stores module states in internal JSON files (`einkauf.json`, `tabletten.json`, `email.json`, `verkehr.json`, `tagebuch.json`) using `kotlinx.coroutines.sync.Mutex` and atomic `.tmp` file renames for thread safety.
+3. **Hardware Alarm Receiver**: `TablettenViewModel` interfaces directly with Android's system `AlarmManager` and `NotificationManager` to ensure medication notifications sound even when the device is idle or sleeping.
 
 ---
 
-## 📂 Project Structure
+## 📂 Detailed Codebase Structure & File Documentation
 
 ```
 app/src/main/java/com/example/morgenbriefing/
-├── MainActivity.kt        # Application Entry point & UI Screen Layout
-├── Wetter.kt              # Open-Meteo API Client & Weather Data Models
-├── Kalender.kt            # Android Calendar ContentProvider Query Logic
+├── MainActivity.kt               # Main Activity host, permission launchers & lifecycle
+├── Dashboard.kt                  # Compose Grid UI, Tile cards & Detail overlay views
+├── BriefingViewModel.kt          # Asynchronous Weather & Calendar orchestrator
+├── EinkaufViewModel.kt           # Shopping list store & JSON persistence
+├── EmailViewModel.kt             # Email inbox digest store
+├── Kalender.kt                   # Calendar ContentResolver query & UTC timezone parser
+├── TablettenAlarmReceiver.kt     # BroadcastReceiver for medication alarm notifications
+├── TablettenViewModel.kt         # Medication state manager & AlarmManager scheduler
+├── TagebuchViewModel.kt          # Diary journal state store & mood tracker
+├── VerkehrViewModel.kt           # Route traffic manager & status updates
+├── Wetter.kt                     # Open-Meteo REST client, condition code & icon mappers
 └── ui/theme/
-    ├── Color.kt           # Color Palette Definitions
-    ├── Theme.kt           # Material 3 Theme Configuration
-    └── Type.kt            # Typography Styles
+    ├── Color.kt                  # Custom Material 3 color palette (Paper, Ink, Indigo, etc.)
+    ├── Theme.kt                  # Light & Dark color scheme configurations
+    └── Type.kt                   # Typography definitions
+scripts/
+└── MorgenBriefingScript.gs       # Google Apps Script daily morning email automation
 ```
+
+### File-by-File Technical Breakdown
+
+#### `MainActivity.kt`
+- Serves as the single Activity entry point (`ComponentActivity`).
+- Instantiates ViewModels via `by viewModels()`.
+- Manages runtime permission requests for `READ_CALENDAR` and `POST_NOTIFICATIONS` (Android 13+).
+- Triggers data refresh inside `onResume()`.
+
+#### `Dashboard.kt`
+- Implements the main dashboard grid containing `Kachel` tiles (`EMAIL`, `TERMINE`, `WETTER`, `VERKEHR`, `EINKAUF`, `TABLETTEN`, `TAGEBUCH`).
+- Uses `AnimatedContent` for smooth transitions between the overview grid and expanded full-screen details.
+- Wraps the layout in `PullToRefreshBox` for pull-down content updates.
+
+#### `Wetter.kt` & `Kalender.kt`
+- `Wetter.kt`: Connects to Open-Meteo API using `HttpURLConnection` on `Dispatchers.IO`. Converts weather codes into German text (`wetterText`) and Compose vector icons (`wetterIcon`).
+- `Kalender.kt`: Queries `CalendarContract.Instances` for today's events, returning a sorted list of `Termin` objects with support for all-day UTC events.
+
+#### `TablettenViewModel.kt` & `TablettenAlarmReceiver.kt`
+- `TablettenViewModel`: Calculates exact alarm times in milliseconds for scheduled medications and registers them using `AlarmManager.setExactAndAllowWhileIdle()`.
+- `TablettenAlarmReceiver`: Intercepts system alarm intents, constructs an Android `NotificationChannel` with sound (`AudioAttributes.USAGE_ALARM`) and vibration, and fires high-priority notifications.
+
+#### Persistence ViewModels (`EinkaufViewModel`, `EmailViewModel`, `VerkehrViewModel`, `TagebuchViewModel`)
+- Implement thread-safe JSON read/write logic using `Mutex.withLock` to write content to temporary `.tmp` files before renaming to target JSON files, guaranteeing zero file corruption.
+
+---
+
+## 📬 Google Apps Script Email Setup (`MorgenBriefingScript.gs`)
+
+To receive a daily morning email with your weather and calendar schedule:
+
+1. Open [Google Apps Script](https://script.google.com/) and create a **New Project**.
+2. Replace `Code.gs` with the contents of [`scripts/MorgenBriefingScript.gs`](file:///home/abraham/AndroidStudioProjects/MorgenBriefing3/scripts/MorgenBriefingScript.gs).
+3. Set your latitude (`LAT`) and longitude (`LON`) at the top of the file.
+4. Select `setupDailyTrigger` from the function dropdown and click **Run**.
+5. Grant Calendar and Email permissions. Your daily email will arrive every morning at 7:00 AM!
 
 ---
 
 ## 🚀 Getting Started
 
 ### Prerequisites
+- **Android Studio**: Ladybug (2024.2) or newer
+- **JDK**: 17+
+- **Android SDK**: Compile SDK 37, Min SDK 24 (Android 7.0+)
 
-- **Android Studio**: Ladybug (2024.2) or newer recommended
-- **JDK**: Version 17 or higher
-- **Android SDK**: Compile SDK 37, Minimum SDK 24 (Android 7.0 Nougat+)
+### Building & Running
+```bash
+# Clone the repository
+git clone https://github.com/sciencelov/MorgenBriefing.git
+cd MorgenBriefing
 
-### Installation & Build
+# Compile debug Kotlin sources
+./gradlew :app:compileDebugKotlin
 
-1. **Clone the repository**:
-   ```bash
-   git clone https://github.com/sciencelov/MorgenBriefing.git
-   cd MorgenBriefing
-   ```
-
-2. **Open in Android Studio** or build from command line:
-   ```bash
-   ./gradlew :app:assembleDebug
-   ```
-
-3. **Install & Run on Device/Emulator**:
-   ```bash
-   ./gradlew :app:installDebug
-   ```
-
----
-
-## 🗺️ Roadmap
-
-- [ ] 🌤️ **Weather Visual Icons**: Add custom vector weather icons for each condition code.
-- [ ] 🔄 **Pull-to-Refresh**: Replace refresh button with Compose native `PullToRefreshBox`.
-- [ ] ⏳ **Shimmer Loading**: Add skeleton loading animations for initial data fetching.
-- [ ] 📍 **Dynamic Geolocation**: Fetch weather based on the user's current GPS location.
-- [ ] 🔔 **Morning Notification**: Option to receive a daily briefing notification at a custom time.
+# Assemble debug APK
+./gradlew :app:assembleDebug
+```
 
 ---
 
