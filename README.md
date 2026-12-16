@@ -4,7 +4,7 @@ A personal daily dashboard for Android. A single screen shows the day's
 weather, calendar, email, commute, shopping list, medication reminders,
 and journal as a grid of tiles.
 
-![MorgenBriefing dashboard](docs/screenshot-dashboard.png)
+![MorgenBriefing dashboard]
 
 ## Features
 
