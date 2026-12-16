@@ -4,10 +4,6 @@
   A personal daily dashboard for Android.
 </p>
 
-<p align="center">
-  <img src="docs/screenshot-dashboard.png" alt="MorgenBriefing dashboard" width="300">
-</p>
-
 ---
 
 ## Overview
