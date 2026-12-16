@@ -1,57 +1,102 @@
-# MorgenBriefing
+<h1 align="center">MorgenBriefing</h1>
 
-A personal daily dashboard for Android. A single screen shows the day's
-weather, calendar, email, commute, shopping list, medication reminders,
-and journal as a grid of tiles.
+<p align="center">
+  A personal daily dashboard for Android.
+</p>
 
-![MorgenBriefing dashboard]
+<p align="center">
+  <img src="docs/screenshot-dashboard.png" alt="MorgenBriefing dashboard" width="300">
+</p>
+
+---
+
+## Overview
+
+MorgenBriefing brings the information you check every morning onto a single
+screen: weather, calendar, email, commute, shopping list, medication
+reminders, and a journal. Each topic is a tile. Tapping a tile expands it
+into a full detail view.
+
+The app is built with Kotlin and Jetpack Compose. Module data is stored
+locally on the device.
 
 ## Features
 
-| Tile | What it does |
+| Tile | Description |
 |---|---|
-| Weather | Current temperature, daily high/low, conditions, and precipitation risk from the Open-Meteo REST API |
-| Calendar | Today's agenda read from the device's calendar provider, including all-day events and locations |
-| Email | Unread count and message summaries from an IMAP account |
-| Commute | Saved routes, opened in Google Maps for live traffic |
-| Medication | Daily reminders using exact alarms, restored after reboot or time changes |
-| Shopping list | Checklist with active, completed, and inactive items |
-| Journal | Daily entries with a mood indicator |
+| **Weather** | Current temperature, daily high and low, conditions, and chance of precipitation, from the Open-Meteo REST API |
+| **Calendar** | Today's agenda from the device calendar, including all-day events and locations |
+| **Email** | Unread count and message summaries from an IMAP account |
+| **Commute** | Saved routes, opened in Google Maps for live traffic |
+| **Medication** | Daily reminders with exact alarms, restored after a reboot or time change |
+| **Shopping list** | Checklist with active, completed, and inactive items |
+| **Journal** | Daily entries with a mood indicator |
 
-## Technical notes
+## Technical Design
 
-- **Architecture:** MVVM with unidirectional data flow. ViewModels expose
-  UI state, and Jetpack Compose renders it.
-- **Persistence:** Lists are stored as JSON through `AtomicJsonStore`.
-  Writes are serialized with a coroutine `Mutex`, go through a temporary
-  file, and a corrupted file is backed up before falling back to defaults.
-- **Alarms:** `AlarmManager.setExactAndAllowWhileIdle` schedules reminders
-  when exact-alarm access is granted. Broadcast receivers reschedule them
-  after reboot, time changes, and permission changes.
-- **Calendar:** Events are queried from `CalendarContract.Instances`, with
-  handling for all-day events stored in UTC.
-- **Networking:** Weather is fetched with `HttpURLConnection` on
-  `Dispatchers.IO`.
+### Architecture
 
-A file-by-file reference is in [CODEBASE.md](CODEBASE.md).
+The app follows MVVM with unidirectional data flow. ViewModels expose UI
+state, Jetpack Compose renders it, and user actions flow back to the
+corresponding ViewModel.
 
-## Stack
+### Persistence
 
-Kotlin, Jetpack Compose, Material 3. Min SDK 26, compile SDK 37.
+Lists are stored as JSON files through `AtomicJsonStore`. Writes are
+serialized with a coroutine `Mutex` and go through a temporary file, so an
+interrupted write does not damage the existing data. If a file is corrupted,
+it is backed up before the store falls back to its defaults.
 
-## Build
+### Alarms
 
-Requires Android Studio Ladybug (2024.2) or newer and JDK 17+.
+Medication reminders use `AlarmManager.setExactAndAllowWhileIdle` when the
+exact-alarm permission is granted. Broadcast receivers reschedule active
+reminders after a reboot, a time change, or a permission change.
 
-    git clone https://github.com/sciencelov/MorgenBriefing.git
-    cd MorgenBriefing
-    ./gradlew :app:assembleDebug
+### Calendar
 
-## Optional: daily email briefing
+Today's events are read from `CalendarContract.Instances`. All-day events
+need separate handling because Android stores them in UTC.
 
-`scripts/MorgenBriefingScript.gs` is a Google Apps Script that sends an
-HTML briefing (weather and calendar) to your Gmail at 7:00 every morning.
-Create a project at script.google.com, paste in the script, set `LAT` and
-`LON`, and run `setupDailyTrigger`.
+### Networking
+
+Weather data is requested from Open-Meteo with `HttpURLConnection` on
+`Dispatchers.IO`, off the main thread.
+
+A file-by-file reference is available in [CODEBASE.md](CODEBASE.md).
+
+## Tech Stack
+
+| | |
+|---|---|
+| **Language** | Kotlin |
+| **UI** | Jetpack Compose, Material 3 |
+| **Min SDK** | 26 (Android 8.0) |
+| **Compile SDK** | 37 |
+| **Build** | Gradle |
+
+## Getting Started
+
+**Requirements:** Android Studio Ladybug (2024.2) or newer, and JDK 17 or
+later.
+
+```bash
+git clone https://github.com/sciencelov/MorgenBriefing.git
+cd MorgenBriefing
+./gradlew :app:assembleDebug
+```
+
+## Optional: Daily Email Briefing
+
+The repository includes a Google Apps Script that sends an HTML briefing
+with weather and calendar to your Gmail at 7:00 every morning.
+
+1. Create a new project at [script.google.com](https://script.google.com/).
+2. Paste in the contents of
+   [`scripts/MorgenBriefingScript.gs`](scripts/MorgenBriefingScript.gs).
+3. Set `LAT` and `LON` at the top of the file.
+4. Run `setupDailyTrigger` and grant the requested permissions.
 
 ## License
+
+Released under the [MIT License](LICENSE).
