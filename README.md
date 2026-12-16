@@ -55,5 +55,3 @@ Create a project at script.google.com, paste in the script, set `LAT` and
 `LON`, and run `setupDailyTrigger`.
 
 ## License
-
-MIT. See [LICENSE](LICENSE).
